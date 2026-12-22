@@ -3,34 +3,34 @@
 from __future__ import annotations
 
 from datetime import datetime
-from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QAction,
     QColor,
     QDragEnterEvent,
     QDropEvent,
     QFont,
     QGuiApplication,
+    QKeySequence,
     QPainter,
     QPainterPath,
+    QPdfWriter,
     QPen,
+    QShortcut,
     QTextDocument,
 )
-from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
+    QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QMenu,
     QMessageBox,
     QPushButton,
     QSizePolicy,
@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app import APP_NAME, APP_VERSION, CURRENCY_CODE
+from app import APP_NAME, CURRENCY_CODE
 from app.calculator import adjust_page_count, calculate_paper_count, calculate_summary
 from app.database import PriceSettingsRepository
 from app.models import (
@@ -54,7 +54,9 @@ from app.models import (
     PrintSide,
 )
 from app.pdf_service import load_pdf_files, load_pdfs_from_folder
+from app.report import ReportRenderOptions, build_report_html, build_summary_text
 from app.ui import icons
+from app.ui.print_dialog import PrintPreviewDialog
 
 
 class RoundedCheckBox(QCheckBox):
@@ -180,6 +182,8 @@ class CalculatePage(QWidget):
 
         self.setAcceptDrops(True)
         self._build_ui()
+        self._print_shortcut = QShortcut(QKeySequence.StandardKey.Print, self)
+        self._print_shortcut.activated.connect(self.open_print_preview)
         self._load_price_from_settings(clear_override=True)
         self._recalculate()
 
@@ -650,7 +654,8 @@ class CalculatePage(QWidget):
         self.print_report_btn.setIcon(icons.icon_printer("#ffffff", 15))
         self.print_report_btn.setIconSize(QSize(15, 15))
         self.print_report_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.print_report_btn.clicked.connect(self._show_report_menu)
+        self.print_report_btn.setToolTip("Open Print Preview with printer options (Ctrl+P)")
+        self.print_report_btn.clicked.connect(self.open_print_preview)
 
         btn_row.addWidget(self.clear_btn, stretch=1)
         btn_row.addWidget(self.print_report_btn, stretch=1)
@@ -1065,108 +1070,43 @@ class CalculatePage(QWidget):
         )
 
     # ------------------------------------------------------------------
-    # Print / Export Report
+    # Print Preview & Report Export
     # ------------------------------------------------------------------
-    def _show_report_menu(self) -> None:
+    def create_print_dialog(self) -> PrintPreviewDialog:
+        """Instantiate the Print Preview & Printer Options dialog for the current summary."""
+        if self._last_summary is None:
+            self._recalculate()
+        assert self._last_summary is not None
+        return PrintPreviewDialog(
+            summary=self._last_summary,
+            print_options=self.current_options(),
+            manual_price_override=self._manual_price_override,
+            parent=self,
+        )
+
+    def open_print_preview(self) -> None:
+        """Launch the Print Preview dialog with full printer options."""
         if not self._documents:
             QMessageBox.information(
                 self,
                 "No Files Loaded",
-                "Add at least one PDF file before exporting or printing a report.",
+                "Add at least one PDF file before printing or previewing a report.",
             )
             return
 
-        menu = QMenu(self)
-        save_pdf_action = QAction("Save Report as PDF...", self)
-        save_pdf_action.triggered.connect(self._export_report_pdf)
-
-        print_action = QAction("Print Report...", self)
-        print_action.triggered.connect(self._print_report_dialog)
-
-        copy_action = QAction("Copy Summary to Clipboard", self)
-        copy_action.triggered.connect(self._copy_summary_to_clipboard)
-
-        menu.addAction(save_pdf_action)
-        menu.addAction(print_action)
-        menu.addSeparator()
-        menu.addAction(copy_action)
-
-        pos = self.print_report_btn.mapToGlobal(
-            QPoint(0, self.print_report_btn.height() + 4)
-        )
-        menu.exec(pos)
+        dialog = self.create_print_dialog()
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.last_status_message:
+            self.drop_hint_label.setText(dialog.last_status_message)
 
     def _build_report_html(self) -> str:
         assert self._last_summary is not None
-        summary = self._last_summary
-        options = self.current_options()
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-        rows_html = []
-        for idx, item in enumerate(summary.items, start=1):
-            rows_html.append(
-                f"<tr>"
-                f"<td style='text-align:center;'>{idx}</td>"
-                f"<td>{escape(item.document.file_name)}</td>"
-                f"<td style='text-align:center;'>{item.document.page_count}</td>"
-                f"<td style='text-align:center;'>{item.adjusted_pages}</td>"
-                f"<td style='text-align:center;'>{item.pages_per_side}</td>"
-                f"<td style='text-align:center;font-weight:700;'>{item.paper_count}</td>"
-                f"</tr>"
-            )
-
-        override_note = " (Manual Override)" if self._manual_price_override else ""
-        return f"""
-        <html>
-        <head>
-          <style>
-            body {{ font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 10pt; }}
-            h1 {{ color: #1e3a8a; margin-bottom: 2px; font-size: 16pt; }}
-            .meta {{ color: #64748b; margin-bottom: 14px; font-size: 9pt; }}
-            .opts {{ background: #f8fafc; border: 1px solid #cbd5e1; padding: 10px; margin-bottom: 14px; }}
-            table {{ width: 100%; border-collapse: collapse; margin-bottom: 16px; }}
-            th {{ background: #eff6ff; color: #1e3a8a; border: 1px solid #cbd5e1; padding: 6px; }}
-            td {{ border: 1px solid #e2e8f0; padding: 6px; }}
-            .summary {{ width: 55%; margin-left: auto; border-collapse: collapse; }}
-            .summary td {{ border: 1px solid #cbd5e1; padding: 6px 10px; }}
-            .total-row td {{ background: #dcfce7; color: #14532d; font-weight: 700; font-size: 11pt; }}
-          </style>
-        </head>
-        <body>
-          <h1>{APP_NAME} — Print Summary Report</h1>
-          <div class="meta">Generated: {timestamp} &nbsp;|&nbsp; Version {APP_VERSION}</div>
-          <div class="opts">
-            <b>Print Side:</b> {escape(options.print_side.display_label)} &nbsp;&nbsp;|&nbsp;&nbsp;
-            <b>Pages per Side:</b> {options.pages_per_side} &nbsp;&nbsp;|&nbsp;&nbsp;
-            <b>Print Type:</b> {escape(options.print_type)}
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th style="text-align:left;">File Name</th>
-                <th>Pages</th>
-                <th>Adjusted Pages (Even)</th>
-                <th>Pages / Side</th>
-                <th>Paper Count</th>
-              </tr>
-            </thead>
-            <tbody>
-              {''.join(rows_html)}
-            </tbody>
-          </table>
-          <table class="summary">
-            <tr><td>Total Files</td><td style="text-align:right;font-weight:600;">{summary.total_files:,}</td></tr>
-            <tr><td>Total Pages</td><td style="text-align:right;font-weight:600;">{summary.total_pages:,}</td></tr>
-            <tr><td>Adjusted Pages (Even)</td><td style="text-align:right;font-weight:600;">{summary.total_adjusted_pages:,}</td></tr>
-            <tr><td>Pages per Paper</td><td style="text-align:right;font-weight:600;">{summary.pages_per_paper}</td></tr>
-            <tr><td><b>Total Papers to Print</b></td><td style="text-align:right;font-weight:700;">{summary.total_papers:,}</td></tr>
-            <tr><td>Price per Paper ({CURRENCY_CODE}){override_note}</td><td style="text-align:right;font-weight:600;">{summary.price_per_paper:,.2f}</td></tr>
-            <tr class="total-row"><td>Total Cost</td><td style="text-align:right;">{CURRENCY_CODE} {summary.total_cost:,.2f}</td></tr>
-          </table>
-        </body>
-        </html>
-        """
+        return build_report_html(
+            self._last_summary,
+            self.current_options(),
+            render_options=ReportRenderOptions(
+                manual_price_override=self._manual_price_override
+            ),
+        )
 
     def _export_report_pdf(self) -> None:
         default_name = f"Print_Report_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
@@ -1181,50 +1121,22 @@ class CalculatePage(QWidget):
         if not save_path.lower().endswith(".pdf"):
             save_path += ".pdf"
 
-        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
-        printer.setOutputFileName(save_path)
-
+        writer = QPdfWriter(save_path)
+        writer.setTitle(f"{APP_NAME} - Print Summary Report")
         doc = QTextDocument()
         doc.setHtml(self._build_report_html())
-        doc.print_(printer)
+        doc.print_(writer)
 
         self.drop_hint_label.setText(f"Report saved to {Path(save_path).name}")
 
-    def _print_report_dialog(self) -> None:
-        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-        dialog = QPrintDialog(printer, self)
-        dialog.setWindowTitle("Print Summary Report")
-        if dialog.exec() == QPrintDialog.DialogCode.Accepted:
-            doc = QTextDocument()
-            doc.setHtml(self._build_report_html())
-            doc.print_(printer)
-
     def _copy_summary_to_clipboard(self) -> None:
         assert self._last_summary is not None
-        summary = self._last_summary
-        options = self.current_options()
-        lines = [
-            f"{APP_NAME} - Summary",
-            f"Options: {options.print_side.value} | {options.pages_per_side} pages/side | {options.print_type}",
-            "-" * 48,
-        ]
-        for idx, item in enumerate(summary.items, start=1):
-            lines.append(
-                f"{idx}. {item.document.file_name} — "
-                f"{item.document.page_count}p (adj {item.adjusted_pages}p) → {item.paper_count} papers"
-            )
-        lines.extend(
-            [
-                "-" * 48,
-                f"Total Files: {summary.total_files}",
-                f"Total Pages: {summary.total_pages} (Adjusted: {summary.total_adjusted_pages})",
-                f"Total Papers: {summary.total_papers}",
-                f"Price per Paper: {CURRENCY_CODE} {summary.price_per_paper:,.2f}",
-                f"Total Cost: {CURRENCY_CODE} {summary.total_cost:,.2f}",
-            ]
+        text = build_summary_text(
+            self._last_summary,
+            self.current_options(),
+            manual_price_override=self._manual_price_override,
         )
         clipboard = QGuiApplication.clipboard()
         if clipboard is not None:
-            clipboard.setText("\n".join(lines))
+            clipboard.setText(text)
             self.drop_hint_label.setText("Calculation summary copied to clipboard.")

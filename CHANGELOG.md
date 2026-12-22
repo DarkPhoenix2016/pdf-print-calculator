@@ -5,6 +5,27 @@ All notable changes to **PDF Print Calculator** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-22
+
+### Added
+- **Interactive Print Preview & Printer Options Dialog** (`PrintPreviewDialog`) triggered directly from the **Print Report** button or **`Ctrl+P`** shortcut:
+  - System printer selector (`QPrinterInfo.availablePrinters()`, including *Microsoft Print to PDF*) plus a built-in **Save as PDF (Built-in)** fallback powered by `QPdfWriter`.
+  - Printer **Properties** (paper size, duplex mode, resolution DPI, color mode), **Advanced** setup (resolution, duplex, copy collation, header/footer toggle, plain-text clipboard copy), **Page Setup...** (A4, Letter, Legal, A5, A3, orientation, margins), and **Help** dialogs.
+  - **Copies** selector, **Print in grayscale (black and white)**, and **Save ink/toner** toggles with instant live preview updates.
+  - **Pages to Print**: `All`, `Current`, or custom `Pages` ranges (e.g., `1-3, 5`) plus expandable **More Options** (`All / Odd / Even` subset and `Reverse pages`).
+  - **Page Sizing & Handling**: working `Size` (`Fit`, `Actual size`, `Shrink oversized pages`, `Custom Scale %`), `Poster` (tile scale, overlap, cut marks), `Multiple` (2/4/6/9-up with horizontal/vertical order & page borders), and `Booklet` (saddle-stitch spread imposition with left/right binding).
+  - **Orientation**: `Auto`, `Portrait`, and `Landscape` with live dimension readout and reflow.
+  - **Report Content & Export**: switch between `Full Table & Summary`, `Table & Totals Only`, and `Detailed (with Adjusted Pages)`, plus one-click **Save as PDF...**.
+  - Live interactive preview pane with dynamic scale readout, paper dimensions, `<` / slider / `>` navigation, and `Page X of Y` counter.
+- **Per-PDF Cost Breakdown & Total Sum Table**:
+  - Added `cost_per_paper` and `cost` fields to `DocumentCalculation`.
+  - Printable report table now displays `#`, **Name (PDF File)**, **Page Count**, **Paper Count**, **Cost Per Paper (LKR)**, **Cost for PDF (LKR)**, and a highlighted final **Total** row summing all PDFs.
+- **Automated Tests**:
+  - Added `tests/test_report.py` and Print Preview UI integration tests in `tests/test_ui.py` (61 tests total).
+
+### Fixed
+- Fixed high-DPI font double-scaling on the printed report footer (`Page X of Y`) by sizing the footer in canonical 96-DPI pixel units matching the rest of the report across all printer/PDF DPIs.
+
 ## [1.0.0] - 2026-12-19
 
 ### Added

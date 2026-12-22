@@ -82,6 +82,8 @@ class DocumentCalculation:
     adjusted_pages: int
     pages_per_side: int
     paper_count: int
+    cost_per_paper: float = 0.0
+    cost: float = 0.0
 
 
 @dataclass(frozen=True)

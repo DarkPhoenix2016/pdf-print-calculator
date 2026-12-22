@@ -18,6 +18,9 @@ A modern Windows desktop application built with **PySide6**, **pypdf**, and **SQ
 ### Price Settings Tab
 ![Price Settings Tab](docs/screenshots/price_settings.png)
 
+### Print Preview & Printer Options
+![Print Preview Dialog](docs/screenshots/print_preview.png)
+
 ---
 
 ## Features
@@ -35,7 +38,7 @@ A modern Windows desktop application built with **PySide6**, **pypdf**, and **SQ
   - Edit the price spinbox directly anytime for a **Manual Price Override** without altering your saved settings (with a one-click reset back to the saved price).
   - Displays total files, total pages, adjusted pages, pages per paper, **Total Papers to Print**, and **Total Cost (LKR)**.
 - **Clear / Reset**: Removes all loaded PDFs, resets printing options to defaults, clears any manual price override, and reloads default saved pricing.
-- **Print Report**: Export the full calculation breakdown as a styled **PDF report**, send directly to a **printer**, or **copy a text summary** to the clipboard.
+- **Print Report & Live Print Preview (`Ctrl+P`)**: Opens a full-featured Print Preview dialog with system printer selection, copies, grayscale & ink-saver modes, page ranges (`All` / `Current` / `Pages` + odd/even/reverse), sizing & handling (`Size` / `Poster` / `Multiple` / `Booklet`), orientation, page setup, and direct PDF export. The generated report includes a complete table of **PDF File Name**, **Page Count**, **Paper Count**, **Cost Per Paper**, **Cost for PDF**, and a final **Total** sum row.
 
 ### 2. Price Settings Tab
 - **Independent Pricing**: Configure prices per paper independently for every `(Print Side × Print Type)` combination.
@@ -151,18 +154,21 @@ pdf-print-calculator/
 │   ├── models.py                # Print options, dataclasses & defaults
 │   ├── calculator.py            # Pure page/paper/cost calculation engine
 │   ├── pdf_service.py           # PDF page counting & folder scanning (pypdf)
+│   ├── report.py                # Report HTML, text summary & pagination helpers
 │   ├── database.py              # SQLite persistence for print types & prices
 │   └── ui/
 │       ├── icons.py             # Crisp inline SVG icons
 │       ├── styles.py            # Light Fusion palette & QSS stylesheet
 │       ├── main_window.py       # Sidebar navigation & stacked pages
-│       ├── calculate_page.py    # Calculate workspace & report export
+│       ├── calculate_page.py    # Calculate workspace & report trigger
+│       ├── print_dialog.py      # Live Print Preview & Printer Options dialog
 │       ├── settings_page.py     # Price Settings & custom print types UI
 │       └── about_page.py        # Formula & app information page
 ├── tests/
 │   ├── test_calculator.py       # Calculation logic unit tests
 │   ├── test_database.py         # SQLite persistence unit tests
 │   ├── test_pdf_service.py      # PDF reader & folder scan tests
+│   ├── test_report.py           # Report table, cost & page-range tests
 │   └── test_ui.py               # Headless PySide6 UI integration tests
 └── .github/
     └── workflows/ci.yml         # Automated Windows test workflow

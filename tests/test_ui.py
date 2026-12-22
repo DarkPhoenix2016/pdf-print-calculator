@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 import pytest
-from pypdf import PdfWriter
+from pypdf import PdfReader, PdfWriter
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -14,7 +14,9 @@ from PySide6.QtWidgets import QApplication
 
 from app.database import PriceSettingsRepository
 from app.models import PrintSide, PrintType
+from app.report import ReportContentMode
 from app.ui.main_window import MainWindow
+from app.ui.print_dialog import BUILTIN_PDF_PRINTER_ID
 
 
 @pytest.fixture(scope="session")
@@ -147,4 +149,88 @@ def test_end_to_end_calculation_override_settings_and_clear(
     # Default options after reset: Single Side + Black & White (saved = 10.00)
     assert calc.price_spin.value() == pytest.approx(10.00)
 
+    window.close()
+
+
+def test_print_preview_dialog_options_navigation_and_pdf_export(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    repo = PriceSettingsRepository(tmp_path / "settings.db")
+    window = MainWindow(repository=repo)
+    calc = window.calculate_page
+
+    # Create enough PDFs to span multiple printed pages so navigation & page ranges are exercised
+    pdf_paths = [
+        _make_pdf(tmp_path / f"Document_{i:02d}.pdf", (i % 9) + 3)
+        for i in range(1, 36)
+    ]
+    calc.add_pdf_paths(pdf_paths)
+    calc.print_side_combo.setCurrentIndex(
+        calc.print_side_combo.findData(PrintSide.DOUBLE.value)
+    )
+    calc.pages_per_side_combo.setCurrentIndex(
+        calc.pages_per_side_combo.findData(2)
+    )
+
+    dlg = calc.create_print_dialog()
+    assert dlg.windowTitle() == "Print"
+    assert dlg.printer_combo.findData(BUILTIN_PDF_PRINTER_ID) >= 0
+
+    # Default A4 Portrait dimensions & multiple pages
+    assert dlg.dimensions_label.text() == "8.27 x 11.69 Inches"
+    total_sheets = dlg._renderer.sheet_count
+    assert total_sheets >= 2
+    assert dlg.page_counter_label.text() == f"Page 1 of {total_sheets}"
+
+    # Navigate to page 2 via next button
+    dlg.next_page_btn.click()
+    assert dlg.page_counter_label.text() == f"Page 2 of {total_sheets}"
+    assert dlg.preview_canvas.current_sheet == 1
+
+    # Switch to Landscape -> dimensions flip
+    dlg.orient_landscape_radio.setChecked(True)
+    assert dlg.dimensions_label.text() == "11.69 x 8.27 Inches"
+
+    # Switch back to Portrait and test Custom Scale
+    dlg.orient_portrait_radio.setChecked(True)
+    dlg.size_custom_radio.setChecked(True)
+    dlg.custom_scale_spin.setValue(85)
+    assert dlg.scale_label.text() == "Scale: 85%"
+
+    # Toggle Grayscale, Save ink/toner, and Report Content modes
+    dlg.grayscale_check.setChecked(True)
+    dlg.save_ink_check.setChecked(True)
+    dlg.content_mode_combo.setCurrentIndex(
+        dlg.content_mode_combo.findData(ReportContentMode.TABLE_ONLY)
+    )
+    dlg.content_mode_combo.setCurrentIndex(
+        dlg.content_mode_combo.findData(ReportContentMode.FULL)
+    )
+
+    # Test Multiple (2-up) & Booklet & Poster modes cleanly
+    dlg.mode_multiple_btn.click()
+    assert dlg.sizing_stack.currentIndex() == 2
+    dlg.mode_booklet_btn.click()
+    assert dlg.sizing_stack.currentIndex() == 3
+    dlg.mode_poster_btn.click()
+    assert dlg.sizing_stack.currentIndex() == 1
+    dlg.mode_size_btn.click()
+    assert dlg.sizing_stack.currentIndex() == 0
+
+    # Export specific page range "1" -> output PDF must exist and have 1 page
+    dlg.pages_range_radio.setChecked(True)
+    dlg.pages_range_edit.setText("1")
+    out_pdf_single = tmp_path / "single_page_report.pdf"
+    dlg.export_to_pdf(str(out_pdf_single))
+    assert out_pdf_single.exists()
+    assert len(PdfReader(str(out_pdf_single)).pages) == 1
+
+    # Export all pages -> output PDF matches full sheet count
+    dlg.pages_all_radio.setChecked(True)
+    out_pdf_all = tmp_path / "full_report.pdf"
+    dlg.export_to_pdf(str(out_pdf_all))
+    assert out_pdf_all.exists()
+    assert len(PdfReader(str(out_pdf_all)).pages) == dlg._renderer.sheet_count
+
+    dlg.close()
     window.close()
