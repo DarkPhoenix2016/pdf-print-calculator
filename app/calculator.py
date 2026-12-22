@@ -55,19 +55,23 @@ def calculate_paper_count(
 def calculate_document(
     document: PdfDocument,
     options: PrintOptions,
+    price_per_paper: float = 0.0,
 ) -> DocumentCalculation:
-    """Compute adjusted page count and paper count for a single PDF."""
+    """Compute adjusted page count, paper count, and printing cost for a single PDF."""
     adjusted = adjust_page_count(document.page_count)
     papers = calculate_paper_count(
         document.page_count,
         options.pages_per_side,
         options.print_side,
     )
+    cost = calculate_total_cost(papers, price_per_paper)
     return DocumentCalculation(
         document=document,
         adjusted_pages=adjusted,
         pages_per_side=options.pages_per_side,
         paper_count=papers,
+        cost_per_paper=price_per_paper,
+        cost=cost,
     )
 
 
@@ -87,7 +91,9 @@ def calculate_summary(
     price_per_paper: float,
 ) -> CalculationSummary:
     """Calculate each PDF individually and aggregate the totals."""
-    items = tuple(calculate_document(doc, options) for doc in documents)
+    items = tuple(
+        calculate_document(doc, options, price_per_paper) for doc in documents
+    )
     total_pages = sum(item.document.page_count for item in items)
     total_adjusted_pages = sum(item.adjusted_pages for item in items)
     total_papers = sum(item.paper_count for item in items)
