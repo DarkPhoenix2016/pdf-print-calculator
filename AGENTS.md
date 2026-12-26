@@ -11,8 +11,7 @@ Persistent project context and handoff guide for AI coding agents working on **P
 - **Repository:** `https://github.com/DarkPhoenix2016/pdf-print-calculator`
 - **Virtual Environment:** `.venv\Scripts\python.exe` / `.venv\Scripts\pytest.exe`
 - **Persistent Settings DB:** `%LOCALAPPDATA%\PDFPrintCalculator\settings.db`
-- **Current Released Version:** `v1.1.0` (`4c6c7ea`, branch `main` & `release/v1.1.0`, GitHub Release published with `PDFPrintCalculator.exe`)
-- **Current Development Branch (`dev` / `origin/dev` — Pending Release `v1.2.0`):** AES-128/AES-256 encrypted PDF support (`pypdf[crypto]` + `cryptography`), Batch Print tab, native Windows per-PDF printer driver settings (`DEVMODEW`), real PDF preview panel (`PySide6.QtPdf`), and per-PDF Print Side / Pages-per-Side / Print Type / Price overrides with cross-tab sync and mixed-rate reporting.
+- **Current Released Version:** `v1.2.0` (branches `main`, `dev`, & `release/v1.2.0`, GitHub Release published with `PDFPrintCalculator.exe`)
 
 ---
 
@@ -25,7 +24,7 @@ Persistent project context and handoff guide for AI coding agents working on **P
 - Fixed high-DPI footer font double-scaling (`Page X of Y`).
 - Published GitHub Release `v1.1.0` with `PDFPrintCalculator.exe`.
 
-### Implemented & Synced on `dev` (Ready for Testing / `v1.2.0` Release)
+### Completed & Released (`v1.2.0`)
 - **AES-Encrypted PDF Support** (`ed1f3ee`): `pypdf[crypto]>=4.2.0` (`cryptography`), `--hidden-import cryptography` in `build_exe.py`, robust `PyPdfError`/`DependencyError`/`NotImplementedError` handling in `app/pdf_service.py`.
 - **Batch Print Workspace** ([app/ui/batch_print_page.py](app/ui/batch_print_page.py), [app/batch_print.py](app/batch_print.py)):
   - New **Batch Print** sidebar tab + **Batch Print PDFs** button on the Calculate tab.
@@ -45,15 +44,7 @@ Persistent project context and handoff guide for AI coding agents working on **P
 - **Build & Tests:**
   - Removed `PySide6.QtPdf` and `PySide6.QtPdfWidgets` from `EXCLUDED_MODULES` and kept `--hidden-import cryptography` in [build_exe.py](build_exe.py) so PyInstaller bundles both QtPdf and AES decryption.
   - All **71 pytest tests pass** (including [tests/test_batch_print.py](tests/test_batch_print.py) and AES encryption tests in [tests/test_pdf_service.py](tests/test_pdf_service.py)).
-
-### Potential Next Steps (Ask User Before Proceeding)
-1. Confirm whether any UI/behavior tweaks are needed after testing `Batch Print` and per-PDF `⚙` settings.
-2. When ready to release **`v1.2.0`**:
-   - Bump version to `1.2.0` in `app/__init__.py` and `pyproject.toml`.
-   - Update `CHANGELOG.md`, `README.md`, and add `docs/screenshots/batch_print.png`.
-   - Run `.venv\Scripts\pytest.exe -v` and `.venv\Scripts\python.exe build_exe.py`.
-   - Commit on branch `release/v1.2.0`, merge `--no-ff` into `main`, tag `v1.2.0`, push `main`, `release/v1.2.0`, and `v1.2.0`.
-   - Publish GitHub Release `v1.2.0` with `dist\PDFPrintCalculator.exe` and its SHA-256 checksum.
+  - Published GitHub Release `v1.2.0` with `PDFPrintCalculator.exe`.
 
 ---
 
