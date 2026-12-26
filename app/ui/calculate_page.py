@@ -50,12 +50,14 @@ from app.models import (
     DEFAULT_PRINT_TYPE,
     PAGES_PER_SIDE_OPTIONS,
     PdfDocument,
+    PdfPrintOverride,
     PrintOptions,
     PrintSide,
 )
 from app.pdf_service import load_pdf_files, load_pdfs_from_folder
 from app.report import ReportRenderOptions, build_report_html, build_summary_text
 from app.ui import icons
+from app.ui.pdf_settings_dialog import PdfOptionsDialog
 from app.ui.print_dialog import PrintPreviewDialog
 
 
@@ -166,6 +168,9 @@ class CheckBoxHeaderView(QHeaderView):
 class CalculatePage(QWidget):
     """Main calculation workspace containing PDF table, print options, and cost summary."""
 
+    state_changed = Signal()
+    batch_print_requested = Signal()
+
     def __init__(
         self,
         repository: PriceSettingsRepository,
@@ -174,6 +179,7 @@ class CalculatePage(QWidget):
         super().__init__(parent)
         self._repository = repository
         self._documents: list[PdfDocument] = []
+        self._pdf_overrides: dict[str, PdfPrintOverride] = {}
         self._row_checkboxes: list[QCheckBox] = []
         self._manual_price_override = False
         self._saved_price_for_current_options = 0.0
@@ -298,8 +304,8 @@ class CalculatePage(QWidget):
         toolbar.addWidget(self.total_files_badge)
         layout.addLayout(toolbar)
 
-        # PDF table
-        self.pdf_table = QTableWidget(0, 7)
+        # PDF table (Col 7 hosts compact per-PDF settings gear icon)
+        self.pdf_table = QTableWidget(0, 8)
         self.pdf_table.setHorizontalHeaderLabels(
             [
                 "",
@@ -309,6 +315,7 @@ class CalculatePage(QWidget):
                 "Adjusted Pages\n(Even)",
                 "Pages per\nSide",
                 "Paper Count",
+                "Options",
             ]
         )
 
@@ -336,13 +343,15 @@ class CalculatePage(QWidget):
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
         header.setSectionResizeMode(6, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(7, QHeaderView.ResizeMode.Fixed)
 
-        self.pdf_table.setColumnWidth(0, 40)
-        self.pdf_table.setColumnWidth(1, 38)
-        self.pdf_table.setColumnWidth(3, 66)
-        self.pdf_table.setColumnWidth(4, 118)
-        self.pdf_table.setColumnWidth(5, 86)
-        self.pdf_table.setColumnWidth(6, 94)
+        self.pdf_table.setColumnWidth(0, 38)
+        self.pdf_table.setColumnWidth(1, 34)
+        self.pdf_table.setColumnWidth(3, 58)
+        self.pdf_table.setColumnWidth(4, 108)
+        self.pdf_table.setColumnWidth(5, 78)
+        self.pdf_table.setColumnWidth(6, 86)
+        self.pdf_table.setColumnWidth(7, 62)
 
         layout.addWidget(self.pdf_table, stretch=1)
 
@@ -608,6 +617,29 @@ class CalculatePage(QWidget):
         self.override_bar.setVisible(False)
         layout.addWidget(self.override_bar)
 
+        # Per-PDF custom options indicator bar (shown only when individual PDFs are customized)
+        self.custom_pdfs_bar = QWidget()
+        cp_layout = QHBoxLayout(self.custom_pdfs_bar)
+        cp_layout.setContentsMargins(0, 0, 0, 0)
+        cp_layout.setSpacing(6)
+
+        self.custom_pdfs_badge = QLabel("Custom PDF options")
+        self.custom_pdfs_badge.setStyleSheet(
+            "background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; "
+            "border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 600;"
+        )
+
+        self.reset_all_custom_link = QPushButton("Reset all")
+        self.reset_all_custom_link.setProperty("class", "link-btn")
+        self.reset_all_custom_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.reset_all_custom_link.clicked.connect(self.clear_all_pdf_overrides)
+
+        cp_layout.addWidget(self.custom_pdfs_badge)
+        cp_layout.addStretch()
+        cp_layout.addWidget(self.reset_all_custom_link)
+        self.custom_pdfs_bar.setVisible(False)
+        layout.addWidget(self.custom_pdfs_bar)
+
         # Highlighted Total Cost box
         cost_box = QFrame()
         cost_box.setObjectName("TotalCostBox")
@@ -638,7 +670,7 @@ class CalculatePage(QWidget):
 
         layout.addStretch()
 
-        # Action buttons: Clear / Reset + Print Report
+        # Action buttons: Clear / Reset + Print Report, plus primary Batch Print button
         btn_row = QHBoxLayout()
         btn_row.setSpacing(10)
 
@@ -650,16 +682,28 @@ class CalculatePage(QWidget):
         self.clear_btn.clicked.connect(self.clear_all)
 
         self.print_report_btn = QPushButton(" Print Report")
-        self.print_report_btn.setProperty("class", "primary-btn")
-        self.print_report_btn.setIcon(icons.icon_printer("#ffffff", 15))
+        self.print_report_btn.setProperty("class", "secondary-btn")
+        self.print_report_btn.setIcon(icons.icon_printer("#1e293b", 15))
         self.print_report_btn.setIconSize(QSize(15, 15))
         self.print_report_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.print_report_btn.setToolTip("Open Print Preview with printer options (Ctrl+P)")
+        self.print_report_btn.setToolTip("Open Print Preview for the summary report (Ctrl+P)")
         self.print_report_btn.clicked.connect(self.open_print_preview)
 
         btn_row.addWidget(self.clear_btn, stretch=1)
         btn_row.addWidget(self.print_report_btn, stretch=1)
         layout.addLayout(btn_row)
+
+        self.batch_print_btn = QPushButton(" Batch Print PDFs")
+        self.batch_print_btn.setProperty("class", "primary-btn")
+        self.batch_print_btn.setIcon(icons.icon_batch_print("#ffffff", 16))
+        self.batch_print_btn.setIconSize(QSize(16, 16))
+        self.batch_print_btn.setMinimumHeight(38)
+        self.batch_print_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.batch_print_btn.setToolTip(
+            "Open Batch Print workspace to preview PDFs, configure per-file printer driver settings, and print with an end summary"
+        )
+        self.batch_print_btn.clicked.connect(self.batch_print_requested.emit)
+        layout.addWidget(self.batch_print_btn)
 
         return card
 
@@ -727,6 +771,79 @@ class CalculatePage(QWidget):
     def is_manual_price_override(self) -> bool:
         return self._manual_price_override
 
+    @property
+    def pdf_overrides(self) -> dict[str, PdfPrintOverride]:
+        return dict(self._pdf_overrides)
+
+    def set_pdf_override(
+        self, file_path: str, override: PdfPrintOverride | None
+    ) -> None:
+        """Assign or clear custom per-PDF print options for one file."""
+        if override is None:
+            self._pdf_overrides.pop(file_path, None)
+        else:
+            self._pdf_overrides[file_path] = override
+        self._rebuild_table()
+        self._recalculate()
+
+    def clear_all_pdf_overrides(self) -> None:
+        """Reset all per-PDF custom options back to the main interface defaults."""
+        if not self._pdf_overrides:
+            return
+        self._pdf_overrides.clear()
+        self._rebuild_table()
+        self._recalculate()
+        self.drop_hint_label.setText(
+            "Reset all PDFs to use the main print options."
+        )
+
+    def set_overrides_from_sync(
+        self, overrides: dict[str, PdfPrintOverride]
+    ) -> None:
+        """Apply per-PDF overrides modified in the Batch Print tab."""
+        valid_paths = {doc.file_path for doc in self._documents}
+        self._pdf_overrides = {
+            path: ov for path, ov in overrides.items() if path in valid_paths
+        }
+        self._rebuild_table()
+        self._recalculate()
+
+    def set_documents_from_sync(self, documents: list[PdfDocument]) -> None:
+        """Replace loaded PDFs when modified from the Batch Print workspace."""
+        self._documents = list(documents)
+        valid_paths = {doc.file_path for doc in self._documents}
+        self._pdf_overrides = {
+            path: ov for path, ov in self._pdf_overrides.items() if path in valid_paths
+        }
+        self._rebuild_table()
+        self._recalculate()
+
+    def open_pdf_settings_dialog(self, row_idx: int) -> None:
+        """Open the per-PDF Print Settings modal for a table row."""
+        if row_idx < 0 or row_idx >= len(self._documents):
+            return
+        doc = self._documents[row_idx]
+        dlg = PdfOptionsDialog(
+            document=doc,
+            repository=self._repository,
+            default_options=self.current_options(),
+            default_price=self.price_spin.value(),
+            current_override=self._pdf_overrides.get(doc.file_path),
+            parent=self,
+        )
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            override = dlg.build_override()
+            self.set_pdf_override(doc.file_path, override)
+            if override is None:
+                self.drop_hint_label.setText(
+                    f"Reset '{doc.file_name}' to main print options."
+                )
+            else:
+                self.drop_hint_label.setText(
+                    f"Custom options applied to '{doc.file_name}': "
+                    f"{override.short_summary} ({CURRENCY_CODE} {override.price_per_paper:,.2f}/paper)."
+                )
+
     def on_settings_prices_updated(self) -> None:
         """Called when prices or print types are modified in Price Settings."""
         selection_changed = self._populate_print_type_combo()
@@ -736,7 +853,27 @@ class CalculatePage(QWidget):
         if selection_changed or not self._manual_price_override:
             self._manual_price_override = False
             self._set_price_spin_silently(new_saved)
+
+        # Refresh saved prices / deleted print types inside per-PDF overrides
+        valid_types = set(self._repository.get_print_types())
+        refreshed: dict[str, PdfPrintOverride] = {}
+        for path, ov in self._pdf_overrides.items():
+            eff_type = ov.print_type if ov.print_type in valid_types else DEFAULT_PRINT_TYPE
+            if eff_type != ov.print_type or not ov.manual_price_override:
+                refreshed_price = self._repository.get_price(ov.print_side, eff_type)
+                refreshed[path] = PdfPrintOverride(
+                    print_side=ov.print_side,
+                    pages_per_side=ov.pages_per_side,
+                    print_type=eff_type,
+                    price_per_paper=refreshed_price,
+                    manual_price_override=False,
+                )
+            else:
+                refreshed[path] = ov
+        self._pdf_overrides = refreshed
+
         self._update_override_indicator()
+        self._rebuild_table()
         self._recalculate()
 
     # ------------------------------------------------------------------
@@ -848,6 +985,10 @@ class CalculatePage(QWidget):
         self._documents = [
             doc for idx, doc in enumerate(self._documents) if idx not in checked_indices
         ]
+        valid_paths = {doc.file_path for doc in self._documents}
+        self._pdf_overrides = {
+            path: ov for path, ov in self._pdf_overrides.items() if path in valid_paths
+        }
         self._rebuild_table()
         self._recalculate()
         removed = len(checked_indices)
@@ -858,6 +999,7 @@ class CalculatePage(QWidget):
     def clear_all(self) -> None:
         """Reset all loaded PDFs, selections, manual price overrides, and calculations."""
         self._documents.clear()
+        self._pdf_overrides.clear()
 
         self.print_side_combo.blockSignals(True)
         self.pages_per_side_combo.blockSignals(True)
@@ -920,8 +1062,16 @@ class CalculatePage(QWidget):
             self.pdf_table.setItem(row_idx, 1, num_item)
 
             # Col 2: File Name with PDF icon + full path tooltip
-            name_item = QTableWidgetItem(pdf_icon, doc.file_name)
-            name_item.setToolTip(doc.file_path)
+            override = self._pdf_overrides.get(doc.file_path)
+            display_name = doc.file_name
+            tooltip = doc.file_path
+            if override is not None:
+                tooltip += (
+                    f"\nCustom: {override.short_summary} "
+                    f"({CURRENCY_CODE} {override.price_per_paper:,.2f}/paper)"
+                )
+            name_item = QTableWidgetItem(pdf_icon, display_name)
+            name_item.setToolTip(tooltip)
             name_item.setTextAlignment(
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
             )
@@ -938,19 +1088,50 @@ class CalculatePage(QWidget):
             adj_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.pdf_table.setItem(row_idx, 4, adj_item)
 
-            # Col 5: Pages per side
-            pps_item = QTableWidgetItem(str(options.pages_per_side))
+            # Col 5: Pages per side (honors per-PDF override)
+            eff_pps = override.pages_per_side if override is not None else options.pages_per_side
+            eff_side = override.print_side if override is not None else options.print_side
+            pps_item = QTableWidgetItem(str(eff_pps))
             pps_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.pdf_table.setItem(row_idx, 5, pps_item)
 
-            # Col 6: Paper count
-            papers = calculate_paper_count(
-                doc.page_count, options.pages_per_side, options.print_side
-            )
+            # Col 6: Paper count (honors per-PDF override)
+            papers = calculate_paper_count(doc.page_count, eff_pps, eff_side)
             paper_item = QTableWidgetItem(str(papers))
             paper_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             paper_item.setFont(bold_font)
             self.pdf_table.setItem(row_idx, 6, paper_item)
+
+            # Col 7: Compact per-PDF settings gear icon button
+            gear_btn = QPushButton()
+            gear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            gear_btn.setFixedSize(28, 28)
+            if override is not None:
+                gear_btn.setIcon(icons.icon_gear("#2563eb", 15))
+                gear_btn.setStyleSheet(
+                    "QPushButton { background: #eff6ff; border: 1.5px solid #2563eb; "
+                    "border-radius: 6px; padding: 0px; }"
+                    "QPushButton:hover { background: #dbeafe; }"
+                )
+                gear_btn.setToolTip(
+                    f"Custom: {override.short_summary} ({CURRENCY_CODE} {override.price_per_paper:,.2f}/paper)\n"
+                    "Click to edit or reset."
+                )
+            else:
+                gear_btn.setIcon(icons.icon_gear("#475569", 15))
+                gear_btn.setProperty("class", "icon-action-btn")
+                gear_btn.setToolTip(
+                    "Customize Print Side, Pages per Side, Print Type, or Price for this PDF"
+                )
+            gear_btn.clicked.connect(
+                lambda _checked=False, r=row_idx: self.open_pdf_settings_dialog(r)
+            )
+            gear_wrap = QWidget()
+            gear_lay = QHBoxLayout(gear_wrap)
+            gear_lay.setContentsMargins(0, 0, 0, 0)
+            gear_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            gear_lay.addWidget(gear_btn)
+            self.pdf_table.setCellWidget(row_idx, 7, gear_wrap)
 
         self._sync_selection_controls()
 
@@ -1020,7 +1201,12 @@ class CalculatePage(QWidget):
     def _recalculate(self) -> None:
         options = self.current_options()
         price_per_paper = self.price_spin.value()
-        summary = calculate_summary(self._documents, options, price_per_paper)
+        summary = calculate_summary(
+            self._documents,
+            options,
+            price_per_paper,
+            overrides=self._pdf_overrides,
+        )
         self._last_summary = summary
 
         # Update dynamic table columns (Pages per Side & Paper Count)
@@ -1031,6 +1217,12 @@ class CalculatePage(QWidget):
                 pps_cell.setText(str(item.pages_per_side))
             if paper_cell is not None:
                 paper_cell.setText(str(item.paper_count))
+
+        custom_count = sum(1 for item in summary.items if item.is_custom_options)
+        self.custom_pdfs_bar.setVisible(custom_count > 0)
+        if custom_count > 0:
+            word = "PDF" if custom_count == 1 else "PDFs"
+            self.custom_pdfs_badge.setText(f"{custom_count} {word} with custom options")
 
         # Update top badge and summary metrics
         self.total_files_badge.setText(f"Total Files: {summary.total_files}")
@@ -1068,6 +1260,7 @@ class CalculatePage(QWidget):
             f"{sample_pages} pages → {sample_adj} (even) → {expr} "
             f"= {sample_papers} {'paper' if sample_papers == 1 else 'papers'}"
         )
+        self.state_changed.emit()
 
     # ------------------------------------------------------------------
     # Print Preview & Report Export

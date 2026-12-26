@@ -25,8 +25,6 @@ EXCLUDED_MODULES = [
     "PySide6.QtNetwork",
     "PySide6.QtOpenGL",
     "PySide6.QtOpenGLWidgets",
-    "PySide6.QtPdf",
-    "PySide6.QtPdfWidgets",
     "PySide6.QtPositioning",
     "PySide6.QtRemoteObjects",
     "PySide6.QtSensors",
@@ -51,6 +49,8 @@ def build(onefile: bool = True) -> int:
         "--name",
         "PDFPrintCalculator",
         "--onefile" if onefile else "--onedir",
+        "--hidden-import",
+        "cryptography",
     ]
     for mod in EXCLUDED_MODULES:
         cmd.extend(["--exclude-module", mod])

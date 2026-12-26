@@ -104,19 +104,33 @@ def build_report_html(
     table_only = opts.content_mode is ReportContentMode.TABLE_ONLY
 
     rows_html: list[str] = []
+    any_custom = any(item.is_custom_options for item in summary.items)
     for idx, item in enumerate(summary.items, start=1):
         row_bg = alt_bg if idx % 2 == 0 else "#ffffff"
-        pdf_cost = _item_cost(item.paper_count, summary.price_per_paper, item.cost)
+        unit_rate = (
+            item.cost_per_paper
+            if (item.is_custom_options or item.cost_per_paper > 0)
+            else summary.price_per_paper
+        )
+        pdf_cost = _item_cost(item.paper_count, unit_rate, item.cost)
+        name_cell = escape(item.document.file_name)
+        if item.is_custom_options:
+            side_lbl = "Double Side" if item.print_side.sides_count == 2 else "Single Side"
+            sub_text = f"{side_lbl} • {item.pages_per_side}/side • {item.print_type}"
+            name_cell += (
+                f"<div style='font-size:7.5pt;color:{muted_color};margin-top:1px;'>"
+                f"{escape(sub_text)}</div>"
+            )
         if detailed:
             rows_html.append(
                 f"<tr style='background-color:{row_bg};'>"
                 f"<td style='text-align:center;'>{idx}</td>"
-                f"<td>{escape(item.document.file_name)}</td>"
+                f"<td>{name_cell}</td>"
                 f"<td style='text-align:center;'>{item.document.page_count:,}</td>"
                 f"<td style='text-align:center;'>{item.adjusted_pages:,}</td>"
                 f"<td style='text-align:center;'>{item.pages_per_side}</td>"
                 f"<td style='text-align:center;font-weight:700;'>{item.paper_count:,}</td>"
-                f"<td style='text-align:right;'>{summary.price_per_paper:,.2f}</td>"
+                f"<td style='text-align:right;'>{unit_rate:,.2f}</td>"
                 f"<td style='text-align:right;font-weight:600;'>{pdf_cost:,.2f}</td>"
                 f"</tr>"
             )
@@ -124,10 +138,10 @@ def build_report_html(
             rows_html.append(
                 f"<tr style='background-color:{row_bg};'>"
                 f"<td style='text-align:center;'>{idx}</td>"
-                f"<td>{escape(item.document.file_name)}</td>"
+                f"<td>{name_cell}</td>"
                 f"<td style='text-align:center;'>{item.document.page_count:,}</td>"
                 f"<td style='text-align:center;font-weight:700;'>{item.paper_count:,}</td>"
-                f"<td style='text-align:right;'>{summary.price_per_paper:,.2f}</td>"
+                f"<td style='text-align:right;'>{unit_rate:,.2f}</td>"
                 f"<td style='text-align:right;font-weight:600;'>{pdf_cost:,.2f}</td>"
                 f"</tr>"
             )
@@ -191,18 +205,30 @@ def build_report_html(
 
     options_block = ""
     if not table_only:
+        prefix = "Default " if any_custom else ""
+        custom_note = (
+            " &nbsp;&nbsp;|&nbsp;&nbsp; <i>Custom per-PDF options applied</i>"
+            if any_custom
+            else ""
+        )
         options_block = (
             "<table class='opts-table' width='100%' cellspacing='0' cellpadding='7'>"
             "<tr><td>"
-            f"<b>Print Side:</b> {escape(options.print_side.display_label)} &nbsp;&nbsp;|&nbsp;&nbsp; "
+            f"<b>{prefix}Print Side:</b> {escape(options.print_side.display_label)} &nbsp;&nbsp;|&nbsp;&nbsp; "
             f"<b>Pages per Side:</b> {options.pages_per_side} &nbsp;&nbsp;|&nbsp;&nbsp; "
             f"<b>Print Type:</b> {escape(options.print_type)} &nbsp;&nbsp;|&nbsp;&nbsp; "
-            f"<b>Cost Per Paper:</b> {CURRENCY_CODE} {summary.price_per_paper:,.2f}{override_note}"
+            f"<b>Cost Per Paper:</b> {CURRENCY_CODE} {summary.price_per_paper:,.2f}{override_note}{custom_note}"
             "</td></tr></table>"
         )
 
     summary_block = ""
     if not table_only:
+        rate_display = (
+            "Mixed (per-PDF)"
+            if summary.has_mixed_pricing
+            else f"{summary.price_per_paper:,.2f}"
+        )
+        ppp_display = "Per-PDF" if any_custom else str(summary.pages_per_paper)
         summary_block = f"""
         <table class="summary" align="right" width="52%" cellspacing="0" cellpadding="6">
           <tr>
@@ -219,15 +245,15 @@ def build_report_html(
           </tr>
           <tr>
             <td>Pages per Paper</td>
-            <td style="text-align:right;font-weight:600;">{summary.pages_per_paper}</td>
+            <td style="text-align:right;font-weight:600;">{ppp_display}</td>
           </tr>
           <tr>
             <td><b>Total Paper Count</b></td>
             <td style="text-align:right;font-weight:700;">{summary.total_papers:,}</td>
           </tr>
           <tr>
-            <td>Cost Per Paper ({CURRENCY_CODE}){override_note}</td>
-            <td style="text-align:right;font-weight:600;">{summary.price_per_paper:,.2f}</td>
+            <td>Cost Per Paper ({CURRENCY_CODE}){override_note if not summary.has_mixed_pricing else ''}</td>
+            <td style="text-align:right;font-weight:600;">{rate_display}</td>
           </tr>
           <tr class="total-row">
             <td><b>Grand Total Cost</b></td>
@@ -338,12 +364,22 @@ def build_summary_text(
         "-" * 64,
     ]
     for idx, item in enumerate(summary.items, start=1):
-        pdf_cost = _item_cost(item.paper_count, summary.price_per_paper, item.cost)
+        unit_rate = (
+            item.cost_per_paper
+            if (item.is_custom_options or item.cost_per_paper > 0)
+            else summary.price_per_paper
+        )
+        pdf_cost = _item_cost(item.paper_count, unit_rate, item.cost)
+        opt_tag = (
+            f" [{item.print_side.value}, {item.pages_per_side}/side, {item.print_type}]"
+            if item.is_custom_options
+            else ""
+        )
         lines.append(
-            f"{idx}. {item.document.file_name} | "
+            f"{idx}. {item.document.file_name}{opt_tag} | "
             f"Pages: {item.document.page_count} | "
             f"Papers: {item.paper_count} | "
-            f"Cost/Paper: {CURRENCY_CODE} {summary.price_per_paper:,.2f} | "
+            f"Cost/Paper: {CURRENCY_CODE} {unit_rate:,.2f} | "
             f"Cost: {CURRENCY_CODE} {pdf_cost:,.2f}"
         )
     lines.extend(

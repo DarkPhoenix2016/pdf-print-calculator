@@ -227,6 +227,66 @@ def icon_close(color: str = "#334155", size: int = 15) -> QIcon:
     return svg_to_icon(svg, size)
 
 
+def icon_batch_print(color: str = "#cbd5e1", size: int = 20) -> QIcon:
+    svg = f"""
+    <svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.9"
+         stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+      <path d="M6 8V3h12v5"/>
+      <path d="M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/>
+      <rect x="6" y="13" width="12" height="8" rx="1"/>
+      <line x1="9" y1="16.5" x2="15" y2="16.5"/>
+      <line x1="9" y1="19" x2="13" y2="19"/>
+    </svg>
+    """
+    return svg_to_icon(svg, size)
+
+
+def icon_sliders(color: str = "#334155", size: int = 15) -> QIcon:
+    svg = f"""
+    <svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+      <line x1="4" y1="7" x2="20" y2="7"/>
+      <circle cx="9" cy="7" r="2.2" fill="#ffffff"/>
+      <line x1="4" y1="17" x2="20" y2="17"/>
+      <circle cx="15" cy="17" r="2.2" fill="#ffffff"/>
+    </svg>
+    """
+    return svg_to_icon(svg, size)
+
+
+def icon_arrow_up(color: str = "#334155", size: int = 15) -> QIcon:
+    svg = f"""
+    <svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2"
+         stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+      <line x1="12" y1="19" x2="12" y2="5"/>
+      <polyline points="6 11 12 5 18 11"/>
+    </svg>
+    """
+    return svg_to_icon(svg, size)
+
+
+def icon_arrow_down(color: str = "#334155", size: int = 15) -> QIcon:
+    svg = f"""
+    <svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2"
+         stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+      <line x1="12" y1="5" x2="12" y2="19"/>
+      <polyline points="6 13 12 19 18 13"/>
+    </svg>
+    """
+    return svg_to_icon(svg, size)
+
+
+def icon_gear(color: str = "#334155", size: int = 15) -> QIcon:
+    svg = f"""
+    <svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+    """
+    return svg_to_icon(svg, size)
+
+
 def pixmap_sheets(color: str = "#2563eb", size: int = 20) -> QPixmap:
     svg = f"""
     <svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.9"
