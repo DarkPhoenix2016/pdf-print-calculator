@@ -7,12 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Batch Print Workspace** (`BatchPrintPage`, `app/batch_print.py`):
+  - Dedicated **Batch Print** sidebar tab (and **Batch Print PDFs** shortcut from Calculate) with add/folder/drag-and-drop, remove, queue reordering (`↑`/`↓`), per-row include checkboxes, and inline copy counts.
+  - **Live Right-Side Preview Panel** powered by `PySide6.QtPdf.QPdfDocument`, letting users preview each selected PDF (with per-PDF page range, orientation, `< / slider / >` nav, and live N-up + grayscale rendering) or switch to **End Summary Page** to preview the auto-printed receipt.
+  - **Auto-print End Summary Report**: Automatically prints the summary report table at the end of the batch (or exports all PDFs + Summary into one combined PDF via `Save as PDF (Built-in)`).
+- **Native Windows Printer Driver Settings** (`app/win_print.py`):
+  - Open the real Windows Printing Preferences dialog (`DocumentPropertiesW`) globally (`Driver Properties...`) or per PDF (`Driver...`), capturing full `DEVMODEW` buffers and printing via Windows GDI (`CreateDCW` / `StretchDIBits`) to preserve vendor-specific driver settings.
+- **Per-PDF Print Options & Mixed-Rate Pricing** (`app/ui/pdf_settings_dialog.py`):
+  - Compact gear icon (`⚙`) on every PDF row in both **Calculate** and **Batch Print** to customize **Print Side**, **Pages per Side**, **Print Type**, and **Price per Paper** per file with two-way sync and mixed-rate summary reporting.
+- **Automated Tests**: Added `tests/test_batch_print.py` and AES-encrypted PDF regression tests in `tests/test_pdf_service.py` (71 tests total).
+
 ### Fixed
 - **AES-Encrypted PDF Loading**: Added `pypdf[crypto]>=4.2.0` (pulling in `cryptography`) to `requirements.txt` and `pyproject.toml`, and included `--hidden-import cryptography` in `build_exe.py`, enabling AES-128 and AES-256 owner-restricted PDFs (with an empty user password) to be loaded and counted properly.
 - **PDF Error Handling**: Updated `app/pdf_service.py` to catch `PyPdfError`, `DependencyError`, and `NotImplementedError` so PDF read/decryption failures are consistently surfaced in the UI warning dialog instead of escaping unhandled.
-
-### Added
-- **Regression Tests**: Added unit tests in `tests/test_pdf_service.py` covering AES-128 and AES-256 owner-restricted PDFs (including Unicode filenames), password-protected AES PDFs, and `DependencyError` handling (65 tests total).
 
 ## [1.1.0] - 2026-12-22
 

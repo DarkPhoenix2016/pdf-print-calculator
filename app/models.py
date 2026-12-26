@@ -75,6 +75,26 @@ class PrintOptions:
 
 
 @dataclass(frozen=True)
+class PdfPrintOverride:
+    """Optional per-PDF override for print side, pages per side, print type, and price."""
+
+    print_side: PrintSide
+    pages_per_side: int
+    print_type: str
+    price_per_paper: float
+    manual_price_override: bool = False
+
+    @property
+    def pages_per_paper(self) -> int:
+        return self.pages_per_side * self.print_side.sides_count
+
+    @property
+    def short_summary(self) -> str:
+        side_short = "Double" if self.print_side is PrintSide.DOUBLE else "Single"
+        return f"{side_short} • {self.pages_per_side}/side • {self.print_type}"
+
+
+@dataclass(frozen=True)
 class DocumentCalculation:
     """Per-PDF calculated printing metrics."""
 
@@ -84,6 +104,9 @@ class DocumentCalculation:
     paper_count: int
     cost_per_paper: float = 0.0
     cost: float = 0.0
+    print_side: PrintSide = DEFAULT_PRINT_SIDE
+    print_type: str = DEFAULT_PRINT_TYPE
+    is_custom_options: bool = False
 
 
 @dataclass(frozen=True)
@@ -98,3 +121,4 @@ class CalculationSummary:
     total_papers: int
     price_per_paper: float
     total_cost: float
+    has_mixed_pricing: bool = False

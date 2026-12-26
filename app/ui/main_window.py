@@ -16,14 +16,16 @@ from PySide6.QtWidgets import (
 
 from app import APP_NAME, APP_VERSION
 from app.database import PriceSettingsRepository
+from app.models import PdfDocument, PdfPrintOverride, PrintOptions
 from app.ui import icons
 from app.ui.about_page import AboutPage
+from app.ui.batch_print_page import BatchPrintPage
 from app.ui.calculate_page import CalculatePage
 from app.ui.settings_page import PriceSettingsPage
 
 
 class MainWindow(QMainWindow):
-    """Top-level window hosting Calculate, Price Settings, and About tabs."""
+    """Top-level window hosting Calculate, Batch Print, Price Settings, and About tabs."""
 
     def __init__(
         self,
@@ -32,6 +34,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self._repository = repository if repository is not None else PriceSettingsRepository()
+        self._syncing_pages = False
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(icons.icon_printer("#2563eb", 32))
         self.resize(1260, 760)
@@ -39,6 +42,7 @@ class MainWindow(QMainWindow):
 
         self._nav_buttons: list[tuple[QPushButton, object]] = []
         self._build_ui()
+        self._sync_calculate_to_batch()
         self.switch_page(0)
 
     def _build_ui(self) -> None:
@@ -56,18 +60,86 @@ class MainWindow(QMainWindow):
         # Right stacked content area
         self.stack = QStackedWidget()
         self.calculate_page = CalculatePage(self._repository)
+        self.batch_print_page = BatchPrintPage(self._repository)
         self.settings_page = PriceSettingsPage(self._repository)
         self.about_page = AboutPage()
 
         self.settings_page.prices_changed.connect(
             self.calculate_page.on_settings_prices_updated
         )
+        self.calculate_page.state_changed.connect(self._sync_calculate_to_batch)
+        self.calculate_page.batch_print_requested.connect(self._open_batch_print_tab)
+        self.batch_print_page.documents_modified.connect(self._sync_batch_to_calculate)
+        self.batch_print_page.overrides_modified.connect(
+            self._sync_batch_overrides_to_calculate
+        )
+        self.batch_print_page.main_options_modified.connect(
+            self._sync_batch_main_options_to_calculate
+        )
 
         self.stack.addWidget(self.calculate_page)
+        self.stack.addWidget(self.batch_print_page)
         self.stack.addWidget(self.settings_page)
         self.stack.addWidget(self.about_page)
 
         root_layout.addWidget(self.stack, stretch=1)
+
+    def _sync_calculate_to_batch(self) -> None:
+        if self._syncing_pages:
+            return
+        self._syncing_pages = True
+        try:
+            self.batch_print_page.sync_from_calculate(
+                documents=self.calculate_page.documents,
+                options=self.calculate_page.current_options(),
+                price_per_paper=self.calculate_page.price_spin.value(),
+                manual_price_override=self.calculate_page.is_manual_price_override,
+                overrides=self.calculate_page.pdf_overrides,
+            )
+        finally:
+            self._syncing_pages = False
+
+    def _sync_batch_to_calculate(self, documents: list[PdfDocument]) -> None:
+        if self._syncing_pages:
+            return
+        self._syncing_pages = True
+        try:
+            self.calculate_page.set_documents_from_sync(documents)
+        finally:
+            self._syncing_pages = False
+
+    def _sync_batch_overrides_to_calculate(
+        self, overrides: dict[str, PdfPrintOverride]
+    ) -> None:
+        if self._syncing_pages:
+            return
+        self._syncing_pages = True
+        try:
+            self.calculate_page.set_overrides_from_sync(overrides)
+        finally:
+            self._syncing_pages = False
+
+    def _sync_batch_main_options_to_calculate(self, options: PrintOptions) -> None:
+        if self._syncing_pages:
+            return
+        self._syncing_pages = True
+        try:
+            calc = self.calculate_page
+            s_idx = calc.print_side_combo.findData(options.print_side.value)
+            if s_idx >= 0:
+                calc.print_side_combo.setCurrentIndex(s_idx)
+            p_idx = calc.pages_per_side_combo.findData(options.pages_per_side)
+            if p_idx >= 0:
+                calc.pages_per_side_combo.setCurrentIndex(p_idx)
+            t_idx = calc.print_type_combo.findData(options.print_type)
+            if t_idx >= 0:
+                calc.print_type_combo.setCurrentIndex(t_idx)
+        finally:
+            self._syncing_pages = False
+
+    def _open_batch_print_tab(self) -> None:
+        self._sync_calculate_to_batch()
+        self.switch_page(1)
 
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame()
@@ -80,6 +152,7 @@ class MainWindow(QMainWindow):
 
         nav_items = [
             ("Calculate", icons.icon_calculator),
+            ("Batch Print", icons.icon_batch_print),
             ("Price Settings", icons.icon_coins),
             ("About", icons.icon_info),
         ]

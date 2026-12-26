@@ -550,6 +550,11 @@ class ReportPreviewCanvas(QWidget):
         self.setMinimumSize(210, 260)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
+    def set_renderer(self, renderer: ReportDocumentRenderer) -> None:
+        self._renderer = renderer
+        self._current_sheet = 0
+        self.update()
+
     def set_current_sheet(self, sheet_index: int) -> None:
         clamped = max(0, min(sheet_index, self._renderer.sheet_count - 1))
         if clamped != self._current_sheet:
