@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterable, Sequence
 
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf.errors import DependencyError, PyPdfError
 
 from app.models import PdfDocument
 
@@ -85,7 +85,15 @@ def load_pdf_files(
 
         try:
             page_count = count_pdf_pages(path)
-        except (PdfReadError, FileNotFoundError, PermissionError, ValueError, OSError) as exc:
+        except (
+            PyPdfError,
+            DependencyError,
+            NotImplementedError,
+            FileNotFoundError,
+            PermissionError,
+            ValueError,
+            OSError,
+        ) as exc:
             result.errors.append((path.name or str(path), str(exc)))
             continue
 

@@ -51,6 +51,8 @@ def build(onefile: bool = True) -> int:
         "--name",
         "PDFPrintCalculator",
         "--onefile" if onefile else "--onedir",
+        "--hidden-import",
+        "cryptography",
     ]
     for mod in EXCLUDED_MODULES:
         cmd.extend(["--exclude-module", mod])

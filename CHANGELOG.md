@@ -5,6 +5,15 @@ All notable changes to **PDF Print Calculator** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **AES-Encrypted PDF Loading**: Added `pypdf[crypto]>=4.2.0` (pulling in `cryptography`) to `requirements.txt` and `pyproject.toml`, and included `--hidden-import cryptography` in `build_exe.py`, enabling AES-128 and AES-256 owner-restricted PDFs (with an empty user password) to be loaded and counted properly.
+- **PDF Error Handling**: Updated `app/pdf_service.py` to catch `PyPdfError`, `DependencyError`, and `NotImplementedError` so PDF read/decryption failures are consistently surfaced in the UI warning dialog instead of escaping unhandled.
+
+### Added
+- **Regression Tests**: Added unit tests in `tests/test_pdf_service.py` covering AES-128 and AES-256 owner-restricted PDFs (including Unicode filenames), password-protected AES PDFs, and `DependencyError` handling (65 tests total).
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
